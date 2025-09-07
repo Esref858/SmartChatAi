@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SmartChat — Мини‑ИИ</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    :root{
+      --bg:#0b1020; --panel:#111734; --panel-2:#0d1230; --text:#e6ecff; --muted:#9fb0ff;
+      --accent:#6a8dff; --accent-2:#7fd1ff; --ok:#25d39e; --warn:#ffb02e; --err:#ff5c7a;
+      --bubble-user:#21306a; --bubble-bot:#121b3b; --shadow:0 10px 30px rgba(0,0,0,.35);
+    }
+    body{background:linear-gradient(180deg,var(--bg),#060914); color:var(--text); font-family: system-ui,Segoe UI,Roboto,Inter,Arial;}
+    .chat-container{max-width:900px; margin:20px auto; display:flex; flex-direction:column; gap:15px;}
+    .chat-box{background:linear-gradient(180deg,var(--panel),var(--panel-2)); border-radius:1rem; display:flex; flex-direction:column; height:70vh; overflow:hidden; box-shadow:var(--shadow);}
+    .messages{flex:1; overflow-y:auto; padding:15px;}
+    .msg{display:flex; gap:10px; margin:10px 0;}
+    .from-user .bubble{background:var(--bubble-user); border-radius:1rem 1rem 0.25rem 1rem; color:#fff; padding:10px 15px;}
+    .from-bot .bubble{background:var(--bubble-bot); border-radius:1rem 1rem 1rem 0.25rem; color:#fff; padding:10px 15px;}
+    .avatar{width:36px; height:36px; border-radius:50%; display:flex; align-items:center; justify-content:center; background:#0e1640; font-weight:700;}
+    .composer{background:#0d1230; padding:10px; display:flex; flex-direction:column; gap:8px;}
+    textarea{resize:vertical; min-height:50px; max-height:150px; border-radius:0.75rem; padding:10px; background:#0b122e; color:#e6ecff; border:1px solid #26336e;}
+    .btn-accent{background:linear-gradient(90deg,var(--accent),var(--accent-2)); color:#0b1020; font-weight:600;}
+    @media (max-width:576px){ .chat-box{height:60vh;} }
+  </style>
+</head>
+<body>
+  <div class="chat-container container">
+    <header class="d-flex flex-column flex-md-row justify-content-between align-items-center mb-2">
+      <div class="d-flex align-items-center gap-2 mb-2 mb-md-0">
+        <div class="logo rounded-circle" style="width:36px;height:36px;background:radial-gradient(120% 120% at 20% 10%,var(--accent-2),transparent 50%),radial-gradient(120% 120% at 80% 80%,var(--accent),transparent 60%),#0e1640;"></div>
+        <div>
+          <h1 class="h5 mb-0">SmartChat — мини‑ИИ</h1>
+          <small class="text-muted">Чистый HTML/CSS/JS • офлайн • без серверов</small>
+        </div>
+      </div>
+      <div class="d-flex gap-2">
+        <button id="btn-export" class="btn btn-outline-light btn-sm rounded-pill px-3">Экспорт</button>
+        <button id="btn-clear" class="btn btn-outline-light btn-sm rounded-pill px-3">Очистить</button>
+        <button id="btn-theme" class="btn btn-accent btn-sm rounded-pill px-3">Тема</button>
+      </div>
+    </header>
+
+    <section class="chat-box">
+      <div id="messages" class="messages"></div>
+      <div class="composer">
+        <textarea id="input" placeholder="Напиши вопрос… (Shift+Enter — новая строка)"></textarea>
+        <div class="d-flex justify-content-end gap-2">
+          <button id="btn-send" class="btn btn-accent rounded-pill px-4">Отправить</button>
+        </div>
+      </div>
+    </section>
+
+    <footer class="text-center mt-2 text-muted small">Демо‑бот работает локально и не обращается к интернету. Для реальных ответов подключите свой API.</footer>
+  </div>
+
+<script>
+"use strict";
+const $ = (sel)=>document.querySelector(sel);
+const nowISO = ()=>new Date().toISOString();
+
+function esc(s){ return s.replace(/[&<>]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
+const messagesEl = $('#messages'), inputEl = $('#input');
+const btnSend = $('#btn-send'), btnClear = $('#btn-clear'), btnExport = $('#btn-export'), btnTheme = $('#btn-theme');
+const state = {theme:'dark', history:[]};
+
+function addMessage(role, html){
+  const wrap = document.createElement('div');
+  wrap.className = `msg from-${role}`;
+  const avatar = document.createElement('div'); avatar.className='avatar'; avatar.textContent=role==='user'?'👤':'🤖';
+  const bubble = document.createElement('div'); bubble.className='bubble'; bubble.innerHTML=html;
+  wrap.appendChild(avatar); wrap.appendChild(bubble); messagesEl.appendChild(wrap);
+  messagesEl.scrollTop=messagesEl.scrollHeight;
+  state.history.push({role, html, at: nowISO()});
+}
+
+// ===== OpenAI API =====
+async function askRealAI(message){
+  const apiKey = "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"; // вставь сюда свой ключ OpenAI
+  const resp = await fetch("https://api.openai.com/v1/chat/completions",{
+    method:"POST",
+    headers:{"Content-Type":"application/json","Authorization":`Bearer ${apiKey}`},
+    body:JSON.stringify({model:"gpt-4o-mini", messages:[{role:"user",content:message}]})
+  });
+  if(!resp.ok) throw new Error("Ошибка API: "+resp.status);
+  const data = await resp.json();
+  return data.choices[0].message.content;
+}
+
+async function botReply(html){
+  addMessage('bot', html);
+}
+
+// ===== Логика отправки =====
+async function handleSubmit(){
+  const text = inputEl.value.trim(); if(!text) return;
+  addMessage('user', esc(text)); inputEl.value='';
+  try{
+    const real = await askRealAI(text);
+    if(real && real.trim()){ await botReply(esc(real)); return; }
+  }catch(e){ console.warn(e); }
+  await botReply('Офлайн-демо: попробуй /help или напиши вопрос.');
+}
+
+// ===== История =====
+function exportHistory(){
+  const data={app:'SmartChat',v:1,history:state.history};
+  const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob);
+  a.download=`smartchat-history-${Date.now()}.json`; a.click(); URL.revokeObjectURL(a.href);
+}
+
+function clearChat(){ messagesEl.innerHTML=''; state.history=[]; addMessage('bot','Привет! Я SmartChat — мини‑ИИ.'); }
+
+function toggleTheme(){
+  if(state.theme==='dark'){
+    document.documentElement.style.setProperty('--bg','#f4f6ff');
+    document.documentElement.style.setProperty('--panel','#ffffff');
+    document.documentElement.style.setProperty('--panel-2','#eef2ff');
+    document.documentElement.style.setProperty('--text','#0b1020');
+    document.documentElement.style.setProperty('--bubble-user','#e8edff');
+    document.documentElement.style.setProperty('--bubble-bot','#f2f5ff');
+    state.theme='light';
+  }else{
+    document.documentElement.style.setProperty('--bg','#0b1020');
+    document.documentElement.style.setProperty('--panel','#111734');
+    document.documentElement.style.setProperty('--panel-2','#0d1230');
+    document.documentElement.style.setProperty('--text','#e6ecff');
+    document.documentElement.style.setProperty('--bubble-user','#21306a');
+    document.documentElement.style.setProperty('--bubble-bot','#121b3b');
+    state.theme='dark';
+  }
+}
+
+// ===== События =====
+btnSend.addEventListener('click', handleSubmit);
+inputEl.addEventListener('keydown', (e)=>{ if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); handleSubmit(); }});
+btnClear.addEventListener('click', clearChat);
+btnExport.addEventListener('click', exportHistory);
+btnTheme.addEventListener('click', toggleTheme);
+
+// Стартовое приветствие
+addMessage('bot','Привет! Я <b>SmartChat</b> — мини‑ИИ.');
+</script>
+</body>
+</html>
+
